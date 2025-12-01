@@ -1,0 +1,209 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <locale.h>
+
+#define TAM_HASH 20
+
+// Structs
+   
+typedef struct Sala {
+    char nome[50];
+    char pista[50];
+    struct Sala *esq;
+    struct Sala *dir;
+} Sala;
+
+typedef struct PistaNode {
+    char pista[50];
+    struct PistaNode *esq;
+    struct PistaNode *dir;
+} PistaNode;
+
+typedef struct {
+    char pista[50];
+    char suspeito[50];
+} HashItem;
+
+// Protótipos
+   
+Sala* criarSala(const char *nome, const char *pista);
+void explorarSalas(Sala *atual, PistaNode **raizPistas, HashItem hash[]);
+void inserirPistaBST(PistaNode **raiz, const char *pista);
+void exibirPistasOrdem(PistaNode *raiz);
+
+int hashFunc(const char *pista);
+void inserirNaHash(HashItem hash[], const char *pista, const char *suspeito);
+char* encontrarSuspeito(HashItem hash[], const char *pista);
+
+void verificarSuspeitoFinal(PistaNode *raiz, HashItem hash[]);
+int contarPistasDoSuspeito(PistaNode *raiz, HashItem hash[], const char *suspeito);
+
+void exibirSuspeitos();
+   
+// Main
+   
+int main() {
+    setlocale(LC_ALL, "pt_BR.UTF-8");
+
+    // Tabela hash
+    HashItem hash[TAM_HASH] = {0};
+
+    // Liga pistas → suspeitos
+    inserirNaHash(hash, "Luvas com sangue", "Carlos");
+    inserirNaHash(hash, "Pegada de bota", "Marina");
+    inserirNaHash(hash, "Relógio quebrado", "Carlos");
+    inserirNaHash(hash, "Carta rasgada", "Helena");
+    inserirNaHash(hash, "Perfume forte", "Marina");
+
+    // Árvore da mansão
+    Sala *hall = criarSala("Hall de Entrada", "Luvas com sangue");
+    hall->esq  = criarSala("Sala de Estar", "Perfume forte");
+    hall->dir  = criarSala("Cozinha", "Pegada de bota");
+    hall->esq->esq = criarSala("Biblioteca", "Relógio quebrado");
+    hall->esq->dir = criarSala("Jardim Interno", "");
+    hall->dir->dir = criarSala("Adega", "Carta rasgada");
+
+    // BST de pistas coletadas
+    PistaNode *raizPistas = NULL;
+
+    printf("=== Detective Quest ===\n");
+    printf("Você deve explorar a mansão, coletar pistas e identificar o culpado.\n\n");
+
+    // NOVO REQUISITO: mostrar suspeitos
+    exibirSuspeitos();
+
+    explorarSalas(hall, &raizPistas, hash);
+
+    printf("\nPistas coletadas (ordem alfabética):\n");
+    exibirPistasOrdem(raizPistas);
+
+    verificarSuspeitoFinal(raizPistas, hash);
+
+    return 0;
+}
+
+// Exibir lista de suspeitos
+   
+void exibirSuspeitos() {
+    printf("Suspeitos:\n");
+    printf("- Carlos\n");
+    printf("- Marina\n");
+    printf("- Helena\n");
+    printf("\nEscolha com cuidado.\n\n");
+}
+
+// Criação de sala
+   
+Sala* criarSala(const char *nome, const char *pista) {
+    Sala *nova = (Sala*) malloc(sizeof(Sala));
+    strcpy(nova->nome, nome);
+    strcpy(nova->pista, pista);
+    nova->esq = nova->dir = NULL;
+    return nova;
+}
+ 
+// Inserir na BST
+   
+void inserirPistaBST(PistaNode **raiz, const char *pista) {
+    if (*raiz == NULL) {
+        PistaNode *novo = (PistaNode*) malloc(sizeof(PistaNode));
+        strcpy(novo->pista, pista);
+        novo->esq = novo->dir = NULL;
+        *raiz = novo;
+        return;
+    }
+    if (strcmp(pista, (*raiz)->pista) < 0)
+        inserirPistaBST(&((*raiz)->esq), pista);
+    else
+        inserirPistaBST(&((*raiz)->dir), pista);
+}
+  
+// Explorar salas
+   
+void explorarSalas(Sala *atual, PistaNode **raizPistas, HashItem hash[]) {
+    char op;
+
+    while (atual != NULL) {
+        printf("\nVocê está em: %s\n", atual->nome);
+
+        if (strlen(atual->pista) > 0) {
+            printf("Pista encontrada: %s\n", atual->pista);
+            inserirPistaBST(raizPistas, atual->pista);
+        } else {
+            printf("Nenhuma pista aqui.\n");
+        }
+
+        printf("Escolha (e = esquerda, d = direita, s = sair): ");
+        scanf(" %c", &op);
+
+        if (op == 's') return;
+        if (op == 'e') atual = atual->esq;
+        else if (op == 'd') atual = atual->dir;
+        else printf("Opção inválida.\n");
+    }
+
+    printf("\nFim do caminho.\n");
+}
+
+// Mostrar pistas coletadas
+   
+void exibirPistasOrdem(PistaNode *raiz) {
+    if (raiz == NULL) return;
+    exibirPistasOrdem(raiz->esq);
+    printf("- %s\n", raiz->pista);
+    exibirPistasOrdem(raiz->dir);
+}
+   
+// Hash
+   
+int hashFunc(const char *pista) {
+    int soma = 0;
+    for (int i = 0; pista[i] != '\0'; i++)
+        soma += pista[i];
+    return soma % TAM_HASH;
+}
+
+void inserirNaHash(HashItem hash[], const char *pista, const char *suspeito) {
+    int idx = hashFunc(pista);
+    strcpy(hash[idx].pista, pista);
+    strcpy(hash[idx].suspeito, suspeito);
+}
+
+char* encontrarSuspeito(HashItem hash[], const char *pista) {
+    int idx = hashFunc(pista);
+    if (strcmp(hash[idx].pista, pista) == 0)
+        return hash[idx].suspeito;
+    return "Desconhecido";
+}
+   
+// Verificar suspeito final
+   
+int contarPistasDoSuspeito(PistaNode *raiz, HashItem hash[], const char *suspeito) {
+    if (raiz == NULL) return 0;
+
+    int total = 0;
+
+    if (strcmp(encontrarSuspeito(hash, raiz->pista), suspeito) == 0)
+        total++;
+
+    total += contarPistasDoSuspeito(raiz->esq, hash, suspeito);
+    total += contarPistasDoSuspeito(raiz->dir, hash, suspeito);
+
+    return total;
+}
+
+void verificarSuspeitoFinal(PistaNode *raiz, HashItem hash[]) {
+    char suspeito[50];
+
+    printf("\n=== Julgamento Final ===\n");
+    printf("Quem você acusa? ");
+    scanf(" %[^\n]", suspeito);
+
+    int qtd = contarPistasDoSuspeito(raiz, hash, suspeito);
+
+    if (qtd >= 2)
+        printf("Acusação válida: %d pistas apontam para %s.\n", qtd, suspeito);
+    else
+        printf("Acusação fraca: apenas %d pista(s) apontam para %s.\n", qtd, suspeito);
+}
